@@ -54,3 +54,27 @@ Essa direção ainda não fecha o recorte final do MVP nem os critérios de aval
 - Integração entre aplicações e topologia de implantação do serviço de identidade.
 - Necessidade futura de gateway e uso de mensageria fora do fluxo síncrono de autenticação.
 - Hospedagem e orquestração dos componentes de IA.
+
+## Perfis comerciais, backoffice e acesso às APIs
+
+Os perfis comerciais são padrões definidos pelo sistema. O administrador comercial (gerente) não pode alterar os perfis nem suas permissões. Esses perfis controlam somente o acesso às funcionalidades e aos recursos do Mantisse; não concedem acesso à infraestrutura, ao banco de dados diretamente ou aos arquivos de código.
+
+O backoffice do Mantisse será acessível somente ao proprietário do produto. O acesso operacional à infraestrutura, aos bancos de dados e ao código permanece separado e é gerenciado fora dos perfis comerciais do Mantisse.
+
+Toda chamada protegida à API deverá apresentar um token de acesso válido. A API valida o token e verifica se a ação está autorizada para o usuário. Sem token válido ou sem a permissão necessária, o acesso é negado.
+
+No fluxo web, o BFF usará OpenID Connect Authorization Code com PKCE. O token de acesso apresentado à API identificará o usuário autenticado e o cliente BFF. O BFF manterá os tokens no servidor; o navegador receberá somente um cookie seguro de sessão. O `client_secret`, quando usado na configuração do cliente, permanecerá protegido no servidor e nunca será exposto ao navegador.
+
+O token obtido somente por Client Credentials identifica o BFF ou serviço chamador, não um usuário. Esse fluxo fica reservado a chamadas entre serviços sem uma pessoa agindo em nome próprio. A API validará o token recebido antes de autorizar cada operação.
+
+## Estado da implementação do serviço de identidade
+
+A solução `Mantisse.slnx` foi criada. O projeto `Mantisse.Identity.Api` foi criado pelo Visual Studio com ASP.NET Core Web API, direcionado a `net10.0`, sem autenticação pré-configurada e com OpenAPI habilitado. O projeto executou sem erros.
+
+O endpoint `/openapi/v1.json` respondeu com o documento OpenAPI quando a API estava em execução. A interface gráfica Swagger não foi configurada; ela não é necessária para prosseguir com a estrutura inicial.
+
+A execução e as alterações do código são conduzidas por Ari em sua máquina local, com apoio didático e passo a passo. As próximas etapas devem ser orientadas pelo Visual Studio, uma mudança de cada vez.
+
+## Próxima etapa de desenvolvimento
+
+Estruturar os projetos DDD do serviço de identidade, mantendo `Mantisse.Identity.Api` como ponto de entrada. As camadas e responsabilidades serão explicadas antes de serem criadas. O fluxo de autenticação completo ainda não será implementado nesta etapa.

@@ -1,2 +1,8 @@
 <Solution>
+  <Project Path="src/Mantisse.Identity.Api/Mantisse.Identity.Api.csproj" Id="a03e80d3-3216-4ff0-a9db-d8b0af1e6b71" />
+  <Project Path="src/Mantisse.Identity.Application/Mantisse.Identity.Application.csproj" />
+  <Project Path="src/Mantisse.Identity.Bootstrap/Mantisse.Identity.Bootstrap.csproj" />
+  <Project Path="src/Mantisse.Identity.Domain.Tests/Mantisse.Identity.Domain.Tests.csproj" />
+  <Project Path="src/Mantisse.Identity.Domain/Mantisse.Identity.Domain.csproj" />
+  <Project Path="src/Mantisse.Identity.Infrastructure/Mantisse.Identity.Infrastructure.csproj" />
 </Solution>
