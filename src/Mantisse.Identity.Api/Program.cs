@@ -1,4 +1,13 @@
+using Mantisse.Identity.Bootstrap;
+
 var builder = WebApplication.CreateBuilder(args);
+
+// Registra no contêiner da API os componentes configurados pelo Bootstrap,
+// que inclui os serviços de persistência da Infrastructure.
+// Informa ao Bootstrap se deve usar os certificados locais de desenvolvimento.
+builder.Services.AddIdentityBootstrap(
+    builder.Configuration,
+    builder.Environment.IsDevelopment());
 
 // Add services to the container.
 
@@ -16,7 +25,11 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
+// Executa a autenticação do ASP.NET Core antes de encaminhar as requisições aos endpoints.
+app.UseAuthentication();
+
 app.UseAuthorization();
+
 
 app.MapControllers();
 
