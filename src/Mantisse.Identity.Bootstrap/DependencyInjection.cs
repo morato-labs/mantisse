@@ -1,4 +1,6 @@
 ﻿using Mantisse.Identity.Infrastructure;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using OpenIddict.Server.AspNetCore;
@@ -26,6 +28,20 @@ public static class DependencyInjection
     {
         // A Infrastructure registra o DbContext e os stores de persistência.
         services.AddIdentityInfrastructure(configuration);
+
+        // Usa o cookie do ASP.NET Core Identity como sessão central da pessoa autenticada.
+        services.AddAuthentication(IdentityConstants.ApplicationScheme)
+            .AddIdentityCookies();
+
+        services.ConfigureApplicationCookie(options =>
+        {
+            options.Cookie.HttpOnly = true;
+            options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+            options.Cookie.SameSite = SameSiteMode.Lax;
+        });
+
+
+
 
         // Registra a camada de servidor do OpenIddict.
         services.AddOpenIddict()

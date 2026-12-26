@@ -39,24 +39,23 @@ public static class DependencyInjection
             ?? throw new InvalidOperationException(
                 "A connection string 'IdentityDatabase' não foi configurada.");
 
-        // Registra o gerenciamento backend de contas e sua persistência com EF Core.
-        // Não adiciona páginas nem endpoints de interface.
-        services.AddIdentityCore<IdentityUser<Guid>>()
+        // Registra os serviços básicos de gerenciamento de usuários do ASP.NET Core Identity.
+        services.AddIdentityCore<IdentityUser<Guid>>(options =>
+        {
+            // Faz o Identity exigir um e-mail único para cada conta.
+            options.User.RequireUniqueEmail = true;
+        })
+            .AddSignInManager()
             .AddEntityFrameworkStores<IdentityDbContext>();
 
-        // Registra IdentityDbContext no contêiner de dependências.
-        // O EF Core criará o contexto quando algum serviço precisar dele.
+        // Registra IdentityDbContext e configura PostgreSQL e as entidades do OpenIddict.
         services.AddDbContext<IdentityDbContext>(options =>
         {
-            // Configura o provider PostgreSQL e a connection string do contexto.
             options.UseNpgsql(connectionString);
-
-            // Inclui no modelo do EF Core as entidades de persistência
-            // padrão do OpenIddict. Isso não configura usuários ou senhas.
             options.UseOpenIddict();
         });
 
-         // Registra os serviços principais do OpenIddict.
+        // Registra os serviços principais do OpenIddict.
         services.AddOpenIddict()
             // Configura a camada Core do OpenIddict, que gerencia os registros do protocolo.
             .AddCore(options =>

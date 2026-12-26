@@ -17,4 +17,20 @@ public sealed class IdentityDbContext
         : base(options)
     {
     }
+
+    protected override void OnModelCreating(ModelBuilder builder)
+    {
+        // Mantém o mapeamento padrão das entidades do ASP.NET Core Identity.
+        base.OnModelCreating(builder);
+
+        builder.Entity<IdentityUser<Guid>>(user =>
+        {
+            // A conta precisa ter e-mail e e-mail normalizado.
+            user.Property(identity => identity.Email).IsRequired();
+            user.Property(identity => identity.NormalizedEmail).IsRequired();
+
+            // Impede e-mails normalizados duplicados diretamente no banco.
+            user.HasIndex(identity => identity.NormalizedEmail).IsUnique();
+        });
+    }
 }

@@ -179,16 +179,17 @@ Um “schema” de EF Core/migração descreve as mudanças estruturais do banco
 - Mecanismo de autenticação de credenciais e integração dessas credenciais com as identidades do Mantisse.
 - Persistência das identidades e credenciais, incluindo seu modelo e sua integração com os registros do OpenIddict.
 - Configuração detalhada da conexão PostgreSQL e processo operacional de migrações em produção.
-- Formato e configuração de assinatura, criptografia, validade, renovação e revogação dos tokens, respeitando a decisão de usar tokens de acesso JWT.
+- Algoritmos, rotação, armazenamento e operação dos certificados de assinatura e criptografia em produção; duração, renovação e revogação dos tokens.
 - Mecanismo pelo qual as APIs obterão chaves e validarão os tokens.
 - Revisão da exposição de rede do PostgreSQL local, que escuta em todas as interfaces.
-- Nova auditoria de vulnerabilidades da solução após a instalação de `Microsoft.EntityFrameworkCore.Design` na API.
 
 ## Estado da implementação do serviço de identidade
 
 A solução `Mantisse.slnx` está organizada em `src` e contém `Mantisse.Identity.Api`, `Mantisse.Identity.Application`, `Mantisse.Identity.Bootstrap`, `Mantisse.Identity.Domain` e `Mantisse.Identity.Infrastructure`. O projeto `Mantisse.Identity.Domain.Tests` também está em `src`.
 
-A API é uma Web API ASP.NET Core em `net10.0`, sem autenticação pré-configurada e com OpenAPI habilitado. O endpoint `/openapi/v1.json` respondeu corretamente. A solução compila com a composição atual de API, Bootstrap e Infrastructure.
+A API é uma Web API ASP.NET Core em `net10.0` e tem OpenAPI habilitado. O endpoint `/openapi/v1.json` respondeu corretamente. A configuração de servidor OpenIddict foi registrada no Bootstrap e a solução compila. O pipeline de autenticação, o login de pessoas e a validação de tokens nas APIs ainda não foram testados ou implementados.
+
+A auditoria de pacotes executada em 21/12/2026, após a referência de EF Design na API, não encontrou pacotes vulneráveis nos seis projetos da solução.
 
 No domínio, `UserIdentity` representa uma identidade com identificador interno e estado ativo/inativo. A criação, desativação e reativação têm testes aprovados. Login, credenciais, emissão e validação de tokens ainda não foram implementados.
 
@@ -196,10 +197,51 @@ Ari conduz a execução e as alterações pelo Visual Studio, com orientação d
 
 ## Servidor OpenID Connect
 
-O serviço de identidade usará OpenIddict como servidor OpenID Connect, tanto no desenvolvimento local quanto em produção. A integração da autenticação das credenciais, da persistência e da validação dos tokens nas APIs será feita gradualmente, preservando os fluxos previstos para produção.
+O serviço de identidade usará OpenIddict como servidor OpenID Connect, tanto no desenvolvimento local quanto em produção. O servidor OIDC será o provedor de identidade e o servidor de autorização OAuth do Mantisse. O OpenIddict implementa o protocolo; a aplicação continuará responsável por autenticar as pessoas e fornecer ao protocolo a identidade e as declarações necessárias.
 
-O pacote `OpenIddict.Server.AspNetCore` 7.10.1 está instalado no Bootstrap. O pacote `OpenIddict.EntityFrameworkCore` 7.10.1 e o provider Npgsql 10.0.4 estão instalados na Infrastructure. A configuração atual persiste os registros do OpenIddict; os endpoints do servidor OIDC, os clientes, as credenciais das pessoas e a emissão de tokens ainda não foram implementados.
+### Papéis no fluxo
+
+O serviço de identidade atua como **servidor OIDC**. O BFF atua como **cliente OIDC**. As APIs do Mantisse são **recursos protegidos**: recebem access tokens, validam-nos e autorizam as operações segundo suas políticas.
+
+OIDC acrescenta ao OAuth 2.0 a comunicação padronizada de autenticação. Quando o fluxo OIDC inclui o escopo `openid`, o servidor pode emitir um **ID token**, que informa ao cliente sobre a autenticação da pessoa. O **access token** é a credencial apresentada à API. O BFF não usará o ID token como credencial para as APIs.
+
+OpenIddict não verifica automaticamente a senha da pessoa nem define o cadastro, a recuperação de conta ou as permissões comerciais do Mantisse. Um handler da aplicação deverá verificar a autenticação, construir a identidade autenticada e entregá-la ao pipeline OpenIddict. A API consumidora validará o access token por configuração própria, ainda pendente.
+
+### Authorization Code com PKCE
+
+O fluxo web aprovado é Authorization Code com PKCE. O BFF inicia a solicitação e guarda no servidor um valor aleatório secreto chamado `code_verifier`. Ele deriva desse valor um `code_challenge`, normalmente usando SHA-256 e o método `S256`. O BFF envia o challenge ao endpoint de autorização; o verifier permanece no servidor.
+
+Depois da autenticação, o serviço de identidade devolve ao BFF, por redirecionamento do navegador, um authorization code. O BFF envia esse código e o verifier ao endpoint de token. O servidor deriva o challenge novamente e compara os valores. Só então aceita a troca e emite os tokens.
+
+O PKCE vincula o authorization code ao cliente que iniciou a solicitação. Se alguém interceptar o código durante o redirecionamento, não terá o verifier guardado pelo BFF e não poderá trocá-lo por tokens. O código é distinto de um access token e é usado somente como etapa de troca. PKCE não cifra o código nem substitui HTTPS.
+
+O parâmetro `state` correlaciona a resposta com a solicitação iniciada pelo BFF e ajuda a prevenir respostas forjadas. O `nonce`, quando usado, permite correlacionar o ID token à solicitação que o originou. São mecanismos diferentes do PKCE; a implementação do cliente OIDC no BFF ainda está pendente.
+
+O fluxo esperado é:
+
+1. O BFF inicia o login e gera `code_verifier`, `code_challenge` e os valores de correlação necessários.
+2. O navegador é redirecionado ao endpoint de autorização do serviço de identidade, levando o challenge e os parâmetros OIDC.
+3. O serviço autentica a pessoa por meio da lógica Mantisse que ainda será criada e autoriza a solicitação.
+4. O serviço devolve um authorization code ao endereço de retorno registrado para o BFF.
+5. O BFF troca o código no endpoint de token, apresentando o verifier e o mecanismo de autenticação de cliente que vier a ser configurado. Se for usado um `client_secret`, ele permanece no servidor.
+6. O BFF mantém os tokens no servidor e apresenta o access token às APIs; o navegador mantém apenas sua sessão segura com o BFF.
+
+### Client Credentials
+
+Client Credentials é um fluxo OAuth para chamadas entre serviços sem uma pessoa agindo em nome próprio. O serviço cliente autentica-se com suas próprias credenciais e recebe um access token que identifica o cliente/serviço. Esse fluxo não representa um usuário e não emite um ID token de pessoa.
+
+### Configuração atual no Bootstrap
+
+O pacote `OpenIddict.Server.AspNetCore` 7.10.1 está instalado no Bootstrap. A configuração de servidor foi acrescentada à classe de composição e a solução compilou em 22/12/2026. Ela registra `/connect/authorize` e `/connect/token`, permite Authorization Code com exigência de PKCE e permite Client Credentials.
+
+`UseAspNetCore()` conecta o servidor aos mecanismos de hospedagem do ASP.NET Core. `EnableAuthorizationEndpointPassthrough()` e `EnableTokenEndpointPassthrough()` fazem o OpenIddict encaminhar essas solicitações à lógica da aplicação. Por isso, os handlers de autorização e emissão ainda precisam ser implementados; os endpoints não formam um login completo apenas por estarem registrados.
+
+O `Program` informa ao Bootstrap se o ambiente é `Development`. Nesse ambiente, OpenIddict gera e persiste certificados locais de desenvolvimento para assinatura e criptografia. Fora dele, a configuração falha explicitamente enquanto certificados próprios não forem configurados. Os certificados de assinatura protegem a integridade dos tokens; os de criptografia protegem o conteúdo contra leitura. Em produção, OpenIddict recomenda certificados distintos dos usados para HTTPS e separação entre chaves de assinatura e criptografia. A gestão, armazenamento e rotação dessas chaves ainda serão definidos.
+
+A configuração do servidor compilou, mas ainda não foi executada nem testada por solicitações OIDC. O middleware `UseAuthentication()`, os handlers dos endpoints e o registro dos clientes ainda precisam ser verificados ou implementados.
+
+Para a descrição de protocolo e configuração, ver a [documentação OpenIddict sobre criação de servidor](https://documentation.openiddict.com/guides/getting-started/creating-your-own-server-instance), a [integração ASP.NET Core](https://documentation.openiddict.com/integrations/aspnet-core) e as [credenciais de assinatura e criptografia](https://documentation.openiddict.com/configuration/encryption-and-signing-credentials).
 
 ## Próxima etapa de desenvolvimento
 
-Conferir no PostgreSQL local a presença das quatro tabelas OpenIddict e o registro de `20261217224346_InitialOpenIddictSchema` em `__EFMigrationsHistory`. Em seguida, rodar nova auditoria de vulnerabilidades da solução após a referência de EF Design na API. Depois, avançar para configurar e verificar os componentes do servidor OpenID Connect, explicando cada decisão antes da implementação.
+Verificar a posição de `UseAuthentication()` no pipeline do `Program` da API, pois o servidor OpenIddict integra-se ao pipeline de autenticação do ASP.NET Core. Depois, testar os metadados OIDC e implementar, em etapas, os handlers e o registro de clientes necessários aos fluxos configurados.
